@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
+import { Analytics } from "@vercel/analytics/next"
 import {
   ResponsiveContainer,
   LineChart,
@@ -299,272 +300,275 @@ export default function OrderStatisticsExplorer() {
   const thresholdDisplay = dist.type === "discrete" ? Math.round(threshold) : threshold.toFixed(2);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <div className="mx-auto max-w-7xl p-6 md:p-8">
-        <div className="mb-6 rounded-3xl border bg-white p-6 shadow-sm">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div className="max-w-3xl">
-              <h1 className="text-3xl font-bold tracking-tight">Min and Max Distribution Explorer</h1>
+    <>
+      <div className="min-h-screen bg-slate-50 text-slate-900">
+        <div className="mx-auto max-w-7xl p-6 md:p-8">
+          <div className="mb-6 rounded-3xl border bg-white p-6 shadow-sm">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-3xl">
+                <h1 className="text-3xl font-bold tracking-tight">Min and Max Distribution Explorer</h1>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  This page visualizes how the distributions of the minimum and maximum change when you take independent samples from a distribution.
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium text-slate-700">Base distribution</span>
+                  <select className="rounded-xl border bg-white px-3 py-2" value={distKey} onChange={(e) => setDistKey(e.target.value)}>
+                    {Object.values(DISTRIBUTIONS).map((d) => (
+                      <option key={d.key} value={d.key}>{d.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium text-slate-700">Sample size <InlineFormula>n</InlineFormula> = {n}</span>
+                  <input type="range" min={2} max={12} step={1} value={n} onChange={(e) => setN(Number(e.target.value))} />
+                </label>
+                <label className="flex flex-col gap-1 text-sm">
+                  <span className="font-medium text-slate-700">Monte Carlo trials = {trials}</span>
+                  <input type="range" min={500} max={12000} step={500} value={trials} onChange={(e) => setTrials(Number(e.target.value))} />
+                </label>
+                <div className="flex h-full items-center">
+                  <button className="w-full rounded-2xl border bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:opacity-90" onClick={() => setOneSample(buildOneSample(dist.sample, n))}>
+                    Generate a new sample
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="mb-6 rounded-3xl border bg-amber-50 p-5 shadow-sm">
+            <SectionTitle>How to use this page</SectionTitle>
+            <div className="mt-3 grid gap-4 lg:grid-cols-3 text-sm leading-6 text-slate-700">
+              <div className="rounded-2xl border bg-white p-4">
+                <div className="font-semibold text-slate-900">1. Start with the top-left graph</div>
+                <div className="mt-2">Choose a base distribution and a sample size <InlineFormula>n</InlineFormula>. This means <InlineFormula>X_1,\dots,X_n</InlineFormula> are sampled independently from the same distribution.</div>
+              </div>
+              <div className="rounded-2xl border bg-white p-4">
+                <div className="font-semibold text-slate-900">2. Compare the three theoretical cdfs</div>
+                <div className="mt-2">Blue is the base variable, red is the minimum, and green is the maximum. The dashed curves come from simulation, and with more trials they should get closer to the theoretical curves.</div>
+              </div>
+              <div className="rounded-2xl border bg-white p-4">
+                <div className="font-semibold text-slate-900">3. Adjust the threshold and watch how the event probabilities change</div>
+                <div className="mt-2">The right panel explains why the formulas work at a fixed threshold. Then use the lower graph to see how the pmf or density (pdf) changes.</div>
+              </div>
+            </div>
+            <div className="mt-4 rounded-2xl border bg-white p-4 text-sm leading-6 text-slate-700">
+              <div className="font-semibold text-slate-900 mb-2">What to notice</div>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>As <InlineFormula>n</InlineFormula> increases, the minimum gets pushed left and the maximum gets pushed right.</li>
+                <li>The cdf of the minimum lies above the base cdf because minima are usually smaller than a single draw.</li>
+                <li>The cdf of the maximum lies below the base cdf because maxima are usually larger than a single draw.</li>
+                <li>In the exponential case, the minimum still has an exponential shape, while the maximum takes a different form.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="mb-6 grid gap-4 md:grid-cols-3">
+            <SummaryPill label="Distribution" value={dist.label} />
+            <SummaryPill label="Theoretical P(max ≤ threshold)" value={thresholdFacts.maxLE.toFixed(4)} />
+            <SummaryPill label="Theoretical P(min > threshold)" value={thresholdFacts.minGT.toFixed(4)} />
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+            <div className="rounded-3xl border bg-white p-5 shadow-sm">
+              <SectionTitle>1) Exact cdfs vs simulated empirical cdfs</SectionTitle>
               <p className="mt-2 text-sm leading-6 text-slate-600">
-                This page visualizes how the distributions of the minimum and maximum change when you take independent samples from a distribution.
+                Start with this graph. The solid curves are theoretical, and the dashed curves are empirical cdfs from simulation. When the simulation validates the formulas, it lends credibility to the theory.
               </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium text-slate-700">Base distribution</span>
-                <select className="rounded-xl border bg-white px-3 py-2" value={distKey} onChange={(e) => setDistKey(e.target.value)}>
-                  {Object.values(DISTRIBUTIONS).map((d) => (
-                    <option key={d.key} value={d.key}>{d.label}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium text-slate-700">Sample size <InlineFormula>n</InlineFormula> = {n}</span>
-                <input type="range" min={2} max={12} step={1} value={n} onChange={(e) => setN(Number(e.target.value))} />
-              </label>
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium text-slate-700">Monte Carlo trials = {trials}</span>
-                <input type="range" min={500} max={12000} step={500} value={trials} onChange={(e) => setTrials(Number(e.target.value))} />
-              </label>
-              <div className="flex h-full items-center">
-                <button className="w-full rounded-2xl border bg-slate-900 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:opacity-90" onClick={() => setOneSample(buildOneSample(dist.sample, n))}>
-                  Generate a new sample
-                </button>
+              <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">
+                <div><span className="font-semibold" style={{ color: COLORS.base }}>Blue</span>: base cdf <InlineFormula>F_X(x)</InlineFormula></div>
+                <div><span className="font-semibold" style={{ color: COLORS.min }}>Red</span>: cdf of <InlineFormula>\min(X_1,\dots,X_n)</InlineFormula></div>
+                <div><span className="font-semibold" style={{ color: COLORS.max }}>Green</span>: cdf of <InlineFormula>\max(X_1,\dots,X_n)</InlineFormula></div>
+                <div><span className="font-semibold" style={{ color: COLORS.empMin }}>Orange dashed</span>: simulated cdf of the minimum</div>
+                <div><span className="font-semibold" style={{ color: COLORS.empMax }}>Purple dashed</span>: simulated cdf of the maximum</div>
               </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="mb-6 rounded-3xl border bg-amber-50 p-5 shadow-sm">
-          <SectionTitle>How to use this page</SectionTitle>
-          <div className="mt-3 grid gap-4 lg:grid-cols-3 text-sm leading-6 text-slate-700">
-            <div className="rounded-2xl border bg-white p-4">
-              <div className="font-semibold text-slate-900">1. Start with the top-left graph</div>
-              <div className="mt-2">Choose a base distribution and a sample size <InlineFormula>n</InlineFormula>. This means <InlineFormula>X_1,\dots,X_n</InlineFormula> are sampled independently from the same distribution.</div>
-            </div>
-            <div className="rounded-2xl border bg-white p-4">
-              <div className="font-semibold text-slate-900">2. Compare the three theoretical cdfs</div>
-              <div className="mt-2">Blue is the base variable, red is the minimum, and green is the maximum. The dashed curves come from simulation, and with more trials they should get closer to the theoretical curves.</div>
-            </div>
-            <div className="rounded-2xl border bg-white p-4">
-              <div className="font-semibold text-slate-900">3. Adjust the threshold and watch how the event probabilities change</div>
-              <div className="mt-2">The right panel explains why the formulas work at a fixed threshold. Then use the lower graph to see how the pmf or density (pdf) changes.</div>
-            </div>
-          </div>
-          <div className="mt-4 rounded-2xl border bg-white p-4 text-sm leading-6 text-slate-700">
-            <div className="font-semibold text-slate-900 mb-2">What to notice</div>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>As <InlineFormula>n</InlineFormula> increases, the minimum gets pushed left and the maximum gets pushed right.</li>
-              <li>The cdf of the minimum lies above the base cdf because minima are usually smaller than a single draw.</li>
-              <li>The cdf of the maximum lies below the base cdf because maxima are usually larger than a single draw.</li>
-              <li>In the exponential case, the minimum still has an exponential shape, while the maximum takes a different form.</li>
-            </ul>
-          </div>
-        </div>
-
-        <div className="mb-6 grid gap-4 md:grid-cols-3">
-          <SummaryPill label="Distribution" value={dist.label} />
-          <SummaryPill label="Theoretical P(max ≤ threshold)" value={thresholdFacts.maxLE.toFixed(4)} />
-          <SummaryPill label="Theoretical P(min > threshold)" value={thresholdFacts.minGT.toFixed(4)} />
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="rounded-3xl border bg-white p-5 shadow-sm">
-            <SectionTitle>1) Exact cdfs vs simulated empirical cdfs</SectionTitle>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              Start with this graph. The solid curves are theoretical, and the dashed curves are empirical cdfs from simulation. When the simulation validates the formulas, it lends credibility to the theory.
-            </p>
-            <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">
-              <div><span className="font-semibold" style={{ color: COLORS.base }}>Blue</span>: base cdf <InlineFormula>F_X(x)</InlineFormula></div>
-              <div><span className="font-semibold" style={{ color: COLORS.min }}>Red</span>: cdf of <InlineFormula>\min(X_1,\dots,X_n)</InlineFormula></div>
-              <div><span className="font-semibold" style={{ color: COLORS.max }}>Green</span>: cdf of <InlineFormula>\max(X_1,\dots,X_n)</InlineFormula></div>
-              <div><span className="font-semibold" style={{ color: COLORS.empMin }}>Orange dashed</span>: simulated cdf of the minimum</div>
-              <div><span className="font-semibold" style={{ color: COLORS.empMax }}>Purple dashed</span>: simulated cdf of the maximum</div>
-            </div>
-            <div className="mt-4 h-[380px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={cdfData} margin={{ top: 15, right: 20, left: 5, bottom: 10 }}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="x" type="number" domain={dist.xDomain} ticks={dist.xTicks} />
-                  <YAxis domain={[0, 1]} />
-                  <Tooltip />
-                  <Legend />
-                  <ReferenceLine x={threshold} stroke={COLORS.threshold} strokeDasharray="4 4" />
-                  <Line type={cdfLineType} dataKey="base" name="Base cdf" dot={false} stroke={COLORS.base} strokeWidth={2.5} />
-                  <Line type={cdfLineType} dataKey="min" name="CDF of min" dot={false} stroke={COLORS.min} strokeWidth={2.5} />
-                  <Line type={cdfLineType} dataKey="max" name="CDF of max" dot={false} stroke={COLORS.max} strokeWidth={2.5} />
-                  <Line type={cdfLineType} dataKey="empMin" name="Empirical cdf of min" dot={false} stroke={COLORS.empMin} strokeDasharray="6 4" strokeWidth={2.5} />
-                  <Line type={cdfLineType} dataKey="empMax" name="Empirical cdf of max" dot={false} stroke={COLORS.empMax} strokeDasharray="6 4" strokeWidth={2.5} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="rounded-3xl border bg-white p-5 shadow-sm">
-            <SectionTitle>2) Why the formula works at a movable threshold</SectionTitle>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              This is the main idea. As you move the threshold <InlineFormula>t</InlineFormula>, compare the formulas with the conditions shown below. <InlineFormula>\min \gt t</InlineFormula> if and only if every observation is above <InlineFormula>t</InlineFormula>, and <InlineFormula>\max \le t</InlineFormula> if and only if every observation is at or below <InlineFormula>t</InlineFormula>. The products appear because these are intersections of independent events.
-            </p>
-            <div className="mt-4">
-              <div className="mb-2 text-sm font-medium text-slate-700">Threshold = {thresholdDisplay}</div>
-              <input className="w-full" type="range"
-                min={dist.type === "discrete" ? 1 : dist.xDomain[0]}
-                max={dist.type === "discrete" ? 6 : dist.xDomain[1]}
-                step={dist.type === "discrete" ? 1 : 0.01}
-                value={threshold}
-                onChange={(e) => setThreshold(Number(e.target.value))}
-              />
-            </div>
-            <div className="mt-4 rounded-2xl bg-slate-50 p-4">
-              <div className="text-sm font-semibold text-slate-800">Key identities</div>
-              <div className="mt-3 space-y-3 text-sm text-slate-700">
-                <BlockFormula>{String.raw`\{\max \le t\}=\bigcap_{i=1}^{n}\{X_i\le t\}`}</BlockFormula>
-                <BlockFormula>{String.raw`\{\min > t\}=\bigcap_{i=1}^{n}\{X_i>t\}`}</BlockFormula>
-                <BlockFormula>{String.raw`P(\max\le t)=\prod_{i=1}^{n}P(X_i\le t)=[F_X(t)]^n`}</BlockFormula>
-                <BlockFormula>{String.raw`P(\min\le t)=1-P(\min>t)=1-[1-F_X(t)]^n`}</BlockFormula>
-              </div>
-            </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <SummaryPill label="F(threshold)" value={thresholdFacts.baseLE.toFixed(4)} />
-              <SummaryPill label="P(max ≤ threshold)" value={thresholdFacts.maxLE.toFixed(4)} />
-              <SummaryPill label="P(min > threshold)" value={thresholdFacts.minGT.toFixed(4)} />
-              <SummaryPill label="P(min ≤ threshold)" value={thresholdFacts.minLE.toFixed(4)} />
-            </div>
-            <div className="mt-5">
-              <div className="mb-2 text-sm font-medium text-slate-700">One actual sample of size <InlineFormula>n</InlineFormula></div>
-              <div className="flex flex-wrap gap-2">
-                {sampleStats.sample.map((x, i) => {
-                  const isMin = x === sampleStats.mn;
-                  const isMax = x === sampleStats.mx;
-                  const le = x <= threshold;
-                  return (
-                    <div
-                      key={i}
-                      className={`rounded-2xl border px-3 py-2 text-sm shadow-sm ${isMin || isMax ? "bg-slate-900 text-white" : "bg-white"}`}
-                      title={`${le ? "≤" : ">"} threshold`}
-                    >
-                      <div className="font-semibold">X{i + 1} = {dist.type === "discrete" ? x : x.toFixed(3)}</div>
-                      <div className={`text-[11px] ${isMin || isMax ? "text-slate-200" : "text-slate-500"}`}>
-                        {isMin ? "minimum" : isMax ? "maximum" : le ? "≤ threshold" : "> threshold"}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-4 rounded-2xl border bg-white p-4 text-sm leading-6 text-slate-700">
-                <div>
-                  In this sample, <span className="font-mono">max ≤ threshold</span> is <span className="font-semibold">{sampleStats.mx <= threshold ? "TRUE" : "FALSE"}</span> because every observation must be at or below the threshold.
-                </div>
-                <div className="mt-2">
-                  Also, <span className="font-mono">min &gt; threshold</span> is <span className="font-semibold">{sampleStats.mn > threshold ? "TRUE" : "FALSE"}</span> because every observation must be above the threshold.
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
-          <div className="rounded-3xl border bg-white p-5 shadow-sm">
-            <SectionTitle>3) {dist.type === "discrete" ? "PMF comparison" : "Density comparison"}</SectionTitle>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
-              {distKey === "exponential"
-                ? `This graph compares the densities directly. Here, the minimum is more concentrated near 0, while the maximum is shifted to the right.`
-                : `This graph compares the distributions directly and shows how the shapes of the minimum and maximum differ from the original one.`}
-            </p>
-            <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">
-              <div><span className="font-semibold" style={{ color: COLORS.base }}>Blue</span>: base distribution</div>
-              <div><span className="font-semibold" style={{ color: COLORS.min }}>Red</span>: minimum</div>
-              <div><span className="font-semibold" style={{ color: COLORS.max }}>Green</span>: maximum</div>
-            </div>
-            <div className="mt-4 h-[380px]">
-              <ResponsiveContainer width="100%" height="100%">
-                {dist.type === "discrete" ? (
-                  <BarChart data={massOrDensityData} margin={{ top: 15, right: 20, left: 5, bottom: 10 }}>
+              <div className="mt-4 h-[380px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={cdfData} margin={{ top: 15, right: 20, left: 5, bottom: 10 }}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="x" ticks={dist.xTicks} />
-                    <YAxis />
+                    <XAxis dataKey="x" type="number" domain={dist.xDomain} ticks={dist.xTicks} />
+                    <YAxis domain={[0, 1]} />
                     <Tooltip />
                     <Legend />
-                    <Bar dataKey="base" name="Base pmf" fill={COLORS.base} />
-                    <Bar dataKey="min" name="PMF of min" fill={COLORS.min} />
-                    <Bar dataKey="max" name="PMF of max" fill={COLORS.max} />
-                  </BarChart>
-                ) : (
-                  <LineChart data={massOrDensityData} margin={{ top: 15, right: 20, left: 5, bottom: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="x" type="number" domain={dist.densityDomain} />
-                    <YAxis />
-                    <Tooltip />
-                    <Legend />
-                    <Line type="monotone" dataKey="base" name="Base density" dot={false} stroke={COLORS.base} strokeWidth={2.5} />
-                    <Line type="monotone" dataKey="min" name="Density of min" dot={false} stroke={COLORS.min} strokeWidth={2.5} />
-                    <Line type="monotone" dataKey="max" name="Density of max" dot={false} stroke={COLORS.max} strokeWidth={2.5} />
-                    <Line type="monotone" dataKey="empMin" name="Empirical density of min" dot={false} stroke={COLORS.empMin} strokeDasharray="6 4" strokeWidth={2.5} />
-                    <Line type="monotone" dataKey="empMax" name="Empirical density of max" dot={false} stroke={COLORS.empMax} strokeDasharray="6 4" strokeWidth={2.5} />
+                    <ReferenceLine x={threshold} stroke={COLORS.threshold} strokeDasharray="4 4" />
+                    <Line type={cdfLineType} dataKey="base" name="Base cdf" dot={false} stroke={COLORS.base} strokeWidth={2.5} />
+                    <Line type={cdfLineType} dataKey="min" name="CDF of min" dot={false} stroke={COLORS.min} strokeWidth={2.5} />
+                    <Line type={cdfLineType} dataKey="max" name="CDF of max" dot={false} stroke={COLORS.max} strokeWidth={2.5} />
+                    <Line type={cdfLineType} dataKey="empMin" name="Empirical cdf of min" dot={false} stroke={COLORS.empMin} strokeDasharray="6 4" strokeWidth={2.5} />
+                    <Line type={cdfLineType} dataKey="empMax" name="Empirical cdf of max" dot={false} stroke={COLORS.empMax} strokeDasharray="6 4" strokeWidth={2.5} />
                   </LineChart>
-                )}
-              </ResponsiveContainer>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="rounded-3xl border bg-white p-5 shadow-sm">
+              <SectionTitle>2) Why the formula works at a movable threshold</SectionTitle>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                This is the main idea. As you move the threshold <InlineFormula>t</InlineFormula>, compare the formulas with the conditions shown below. <InlineFormula>\min \gt t</InlineFormula> if and only if every observation is above <InlineFormula>t</InlineFormula>, and <InlineFormula>\max \le t</InlineFormula> if and only if every observation is at or below <InlineFormula>t</InlineFormula>. The products appear because these are intersections of independent events.
+              </p>
+              <div className="mt-4">
+                <div className="mb-2 text-sm font-medium text-slate-700">Threshold = {thresholdDisplay}</div>
+                <input className="w-full" type="range"
+                  min={dist.type === "discrete" ? 1 : dist.xDomain[0]}
+                  max={dist.type === "discrete" ? 6 : dist.xDomain[1]}
+                  step={dist.type === "discrete" ? 1 : 0.01}
+                  value={threshold}
+                  onChange={(e) => setThreshold(Number(e.target.value))}
+                />
+              </div>
+              <div className="mt-4 rounded-2xl bg-slate-50 p-4">
+                <div className="text-sm font-semibold text-slate-800">Key identities</div>
+                <div className="mt-3 space-y-3 text-sm text-slate-700">
+                  <BlockFormula>{String.raw`\{\max \le t\}=\bigcap_{i=1}^{n}\{X_i\le t\}`}</BlockFormula>
+                  <BlockFormula>{String.raw`\{\min > t\}=\bigcap_{i=1}^{n}\{X_i>t\}`}</BlockFormula>
+                  <BlockFormula>{String.raw`P(\max\le t)=\prod_{i=1}^{n}P(X_i\le t)=[F_X(t)]^n`}</BlockFormula>
+                  <BlockFormula>{String.raw`P(\min\le t)=1-P(\min>t)=1-[1-F_X(t)]^n`}</BlockFormula>
+                </div>
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <SummaryPill label="F(threshold)" value={thresholdFacts.baseLE.toFixed(4)} />
+                <SummaryPill label="P(max ≤ threshold)" value={thresholdFacts.maxLE.toFixed(4)} />
+                <SummaryPill label="P(min > threshold)" value={thresholdFacts.minGT.toFixed(4)} />
+                <SummaryPill label="P(min ≤ threshold)" value={thresholdFacts.minLE.toFixed(4)} />
+              </div>
+              <div className="mt-5">
+                <div className="mb-2 text-sm font-medium text-slate-700">One actual sample of size <InlineFormula>n</InlineFormula></div>
+                <div className="flex flex-wrap gap-2">
+                  {sampleStats.sample.map((x, i) => {
+                    const isMin = x === sampleStats.mn;
+                    const isMax = x === sampleStats.mx;
+                    const le = x <= threshold;
+                    return (
+                      <div
+                        key={i}
+                        className={`rounded-2xl border px-3 py-2 text-sm shadow-sm ${isMin || isMax ? "bg-slate-900 text-white" : "bg-white"}`}
+                        title={`${le ? "≤" : ">"} threshold`}
+                      >
+                        <div className="font-semibold">X{i + 1} = {dist.type === "discrete" ? x : x.toFixed(3)}</div>
+                        <div className={`text-[11px] ${isMin || isMax ? "text-slate-200" : "text-slate-500"}`}>
+                          {isMin ? "minimum" : isMax ? "maximum" : le ? "≤ threshold" : "> threshold"}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-4 rounded-2xl border bg-white p-4 text-sm leading-6 text-slate-700">
+                  <div>
+                    In this sample, <span className="font-mono">max ≤ threshold</span> is <span className="font-semibold">{sampleStats.mx <= threshold ? "TRUE" : "FALSE"}</span> because every observation must be at or below the threshold.
+                  </div>
+                  <div className="mt-2">
+                    Also, <span className="font-mono">min &gt; threshold</span> is <span className="font-semibold">{sampleStats.mn > threshold ? "TRUE" : "FALSE"}</span> because every observation must be above the threshold.
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="rounded-3xl border bg-white p-5 shadow-sm">
-            <SectionTitle>4) Formula panel</SectionTitle>
-            <div className="mt-3 space-y-4 text-sm leading-6 text-slate-700">
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <div className="font-semibold text-slate-900">Exact formulas used for solid curves</div>
-                <div className="mt-3">
-                  <FormulaBlock distKey={distKey} type={dist.type} />
+          <div className="mt-6 grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
+            <div className="rounded-3xl border bg-white p-5 shadow-sm">
+              <SectionTitle>3) {dist.type === "discrete" ? "PMF comparison" : "Density comparison"}</SectionTitle>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                {distKey === "exponential"
+                  ? `This graph compares the densities directly. Here, the minimum is more concentrated near 0, while the maximum is shifted to the right.`
+                  : `This graph compares the distributions directly and shows how the shapes of the minimum and maximum differ from the original one.`}
+              </p>
+              <div className="mt-3 rounded-2xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">
+                <div><span className="font-semibold" style={{ color: COLORS.base }}>Blue</span>: base distribution</div>
+                <div><span className="font-semibold" style={{ color: COLORS.min }}>Red</span>: minimum</div>
+                <div><span className="font-semibold" style={{ color: COLORS.max }}>Green</span>: maximum</div>
+              </div>
+              <div className="mt-4 h-[380px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  {dist.type === "discrete" ? (
+                    <BarChart data={massOrDensityData} margin={{ top: 15, right: 20, left: 5, bottom: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="x" ticks={dist.xTicks} />
+                      <YAxis />
+                      <Tooltip />
+                      <Legend />
+                      <Bar dataKey="base" name="Base pmf" fill={COLORS.base} />
+                      <Bar dataKey="min" name="PMF of min" fill={COLORS.min} />
+                      <Bar dataKey="max" name="PMF of max" fill={COLORS.max} />
+                    </BarChart>
+                  ) : (
+                    <LineChart data={massOrDensityData} margin={{ top: 15, right: 20, left: 5, bottom: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="x" type="number" domain={dist.densityDomain} />
+                      <YAxis />
+                      <Tooltip />
+                      <Legend />
+                      <Line type="monotone" dataKey="base" name="Base density" dot={false} stroke={COLORS.base} strokeWidth={2.5} />
+                      <Line type="monotone" dataKey="min" name="Density of min" dot={false} stroke={COLORS.min} strokeWidth={2.5} />
+                      <Line type="monotone" dataKey="max" name="Density of max" dot={false} stroke={COLORS.max} strokeWidth={2.5} />
+                      <Line type="monotone" dataKey="empMin" name="Empirical density of min" dot={false} stroke={COLORS.empMin} strokeDasharray="6 4" strokeWidth={2.5} />
+                      <Line type="monotone" dataKey="empMax" name="Empirical density of max" dot={false} stroke={COLORS.empMax} strokeDasharray="6 4" strokeWidth={2.5} />
+                    </LineChart>
+                  )}
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="rounded-3xl border bg-white p-5 shadow-sm">
+              <SectionTitle>4) Formula panel</SectionTitle>
+              <div className="mt-3 space-y-4 text-sm leading-6 text-slate-700">
+                <div className="rounded-2xl bg-slate-50 p-4">
+                  <div className="font-semibold text-slate-900">Exact formulas used for solid curves</div>
+                  <div className="mt-3">
+                    <FormulaBlock distKey={distKey} type={dist.type} />
+                  </div>
                 </div>
-              </div>
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <div className="font-semibold text-slate-900">What this shows</div>
-                <div className="mt-2 text-slate-700">
-                  The minimum and maximum are random variables whose distributions can be derived directly from their probability definitions and the independence of the sample.
+                <div className="rounded-2xl bg-slate-50 p-4">
+                  <div className="font-semibold text-slate-900">What this shows</div>
+                  <div className="mt-2 text-slate-700">
+                    The minimum and maximum are random variables whose distributions can be derived directly from their probability definitions and the independence of the sample.
+                  </div>
                 </div>
-              </div>
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <div className="font-semibold text-slate-900">Best experiments to try</div>
-                <ul className="mt-2 list-disc pl-5 text-slate-700">
-                  <li>Set the base distribution to Uniform(0,1), then increase <InlineFormula>n</InlineFormula> from 2 to 10.</li>
-                  <li>Switch to Exponential(1) and compare the lower graph for the minimum and maximum.</li>
-                  <li>Use the threshold slider and compare the formulas with the displayed sample.</li>
-                </ul>
-              </div>
-              <div className="rounded-2xl bg-slate-50 p-4">
-                <div className="font-semibold text-slate-900">Special observation</div>
-                <div className="mt-2">
-                  {distKey === "exponential"
-                    ? `For Exponential(1), the minimum has distribution Exponential(${n}). That is why the red curve keeps the same general shape but becomes more concentrated near 0.`
-                    : `For the exponential distribution, the minimum stays in the same distribution type. That is a special property of the exponential case and does not hold in general.`}
+                <div className="rounded-2xl bg-slate-50 p-4">
+                  <div className="font-semibold text-slate-900">Best experiments to try</div>
+                  <ul className="mt-2 list-disc pl-5 text-slate-700">
+                    <li>Set the base distribution to Uniform(0,1), then increase <InlineFormula>n</InlineFormula> from 2 to 10.</li>
+                    <li>Switch to Exponential(1) and compare the lower graph for the minimum and maximum.</li>
+                    <li>Use the threshold slider and compare the formulas with the displayed sample.</li>
+                  </ul>
+                </div>
+                <div className="rounded-2xl bg-slate-50 p-4">
+                  <div className="font-semibold text-slate-900">Special observation</div>
+                  <div className="mt-2">
+                    {distKey === "exponential"
+                      ? `For Exponential(1), the minimum has distribution Exponential(${n}). That is why the red curve keeps the same general shape but becomes more concentrated near 0.`
+                      : `For the exponential distribution, the minimum stays in the same distribution type. That is a special property of the exponential case and does not hold in general.`}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div className="mt-6 rounded-3xl border bg-white p-5 shadow-sm">
-          <SectionTitle>5) Current sample values</SectionTitle>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            Here, you can see the actual sampled values directly, so it is easy to identify the minimum and the maximum.
-          </p>
-          <div className="mt-4 grid gap-4 md:grid-cols-3">
-            <div className="rounded-2xl bg-slate-50 p-4">
-              <div className="text-sm font-semibold text-slate-900">Sorted sample</div>
-              <div className="mt-2 font-mono text-sm text-slate-700 break-words">
-                [{sortedSample.map((x) => (dist.type === "discrete" ? x : x.toFixed(3))).join(", ")}]
+          <div className="mt-6 rounded-3xl border bg-white p-5 shadow-sm">
+            <SectionTitle>5) Current sample values</SectionTitle>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Here, you can see the actual sampled values directly, so it is easy to identify the minimum and the maximum.
+            </p>
+            <div className="mt-4 grid gap-4 md:grid-cols-3">
+              <div className="rounded-2xl bg-slate-50 p-4">
+                <div className="text-sm font-semibold text-slate-900">Sorted sample</div>
+                <div className="mt-2 font-mono text-sm text-slate-700 break-words">
+                  [{sortedSample.map((x) => (dist.type === "discrete" ? x : x.toFixed(3))).join(", ")}]
+                </div>
               </div>
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-4">
-              <div className="text-sm font-semibold text-slate-900">Minimum</div>
-              <div className="mt-2 font-mono text-sm text-slate-700">{dist.type === "discrete" ? sampleStats.mn : sampleStats.mn.toFixed(4)}</div>
-            </div>
-            <div className="rounded-2xl bg-slate-50 p-4">
-              <div className="text-sm font-semibold text-slate-900">Maximum</div>
-              <div className="mt-2 font-mono text-sm text-slate-700">{dist.type === "discrete" ? sampleStats.mx : sampleStats.mx.toFixed(4)}</div>
+              <div className="rounded-2xl bg-slate-50 p-4">
+                <div className="text-sm font-semibold text-slate-900">Minimum</div>
+                <div className="mt-2 font-mono text-sm text-slate-700">{dist.type === "discrete" ? sampleStats.mn : sampleStats.mn.toFixed(4)}</div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 p-4">
+                <div className="text-sm font-semibold text-slate-900">Maximum</div>
+                <div className="mt-2 font-mono text-sm text-slate-700">{dist.type === "discrete" ? sampleStats.mx : sampleStats.mx.toFixed(4)}</div>
+              </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
+      <Analytics />
+    </>
   );
 }
