@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { Analytics } from "@vercel/analytics/next"
+import { Analytics } from "@vercel/analytics/react"
 import {
   ResponsiveContainer,
   LineChart,
